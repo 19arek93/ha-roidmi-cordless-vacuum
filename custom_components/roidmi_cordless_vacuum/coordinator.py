@@ -15,6 +15,7 @@ from bleak_retry_connector import BleakClientWithServiceCache, establish_connect
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -31,6 +32,7 @@ from .const import (
     DEFAULT_INTERVAL_NOT_CHARGING_MINUTES,
     DEFAULT_INTERVAL_UNAVAILABLE_MINUTES,
     DEFAULT_INTERVAL_WORKING_MINUTES,
+    DOMAIN,
     MAX_INTERVAL_MINUTES,
     MIN_INTERVAL_MINUTES,
     READ_CHARACTERISTICS,
@@ -38,6 +40,9 @@ from .const import (
 from .protocol import RoidmiData
 
 _LOGGER = logging.getLogger(__name__)
+
+STORAGE_VERSION = 1
+STORAGE_SAVE_DELAY = 5
 
 type RoidmiConfigEntry = ConfigEntry[RoidmiCoordinator]
 
@@ -91,6 +96,45 @@ class RoidmiCoordinator(DataUpdateCoordinator[RoidmiData]):
         self.supported_characteristics: tuple[str, ...] | None = (
             tuple(supported) if supported is not None else None
         )
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{config_entry.entry_id}"
+        )
+
+    async def async_load_stored_data(self) -> bool:
+        """Load the last successful snapshot so it survives a restart."""
+        try:
+            stored = await self._store.async_load()
+        except Exception as err:  # storage errors must not block setup
+            _LOGGER.warning("Could not load stored Roidmi data: %s", err)
+            return False
+        if not isinstance(stored, Mapping):
+            return False
+        raw = stored.get("data")
+        if not isinstance(raw, Mapping):
+            return False
+        if not any(
+            value is not None
+            for key, value in raw.items()
+            if key != "supported_characteristics"
+        ):
+            return False
+        try:
+            restored = RoidmiData.from_dict(raw)
+        except (TypeError, ValueError) as err:
+            _LOGGER.warning("Ignoring invalid stored Roidmi data: %s", err)
+            return False
+        if (
+            restored.supported_characteristics is None
+            and self.supported_characteristics is not None
+        ):
+            restored.supported_characteristics = self.supported_characteristics
+        self.data = restored
+        return True
+
+    def _schedule_save(self, data: RoidmiData) -> None:
+        """Persist the latest successful snapshot."""
+        snapshot = {"data": data.as_dict()}
+        self._store.async_delay_save(lambda: snapshot, STORAGE_SAVE_DELAY)
 
     @staticmethod
     def _interval_from_option(value: object, default_minutes: int) -> timedelta:
@@ -194,6 +238,7 @@ class RoidmiCoordinator(DataUpdateCoordinator[RoidmiData]):
             self.update_interval = self._unavailable_interval
             raise UpdateFailed(f"No data received from {self.address}")
         self._set_interval_for_data(data)
+        self._schedule_save(data)
         return data
 
     async def _read_device(self) -> tuple[RoidmiData, int]:
@@ -274,6 +319,7 @@ class RoidmiCoordinator(DataUpdateCoordinator[RoidmiData]):
                     except (BleakError, OSError) as err:
                         _LOGGER.debug("Roidmi FFD6 read after filter reset failed: %s", err)
                     self._set_interval_for_data(data)
+                    self._schedule_save(data)
                     self.async_set_updated_data(data)
                 finally:
                     if client.is_connected:
@@ -333,6 +379,7 @@ class RoidmiCoordinator(DataUpdateCoordinator[RoidmiData]):
                             f"Vacuum did not confirm low-speed power {power}"
                         )
                     self._set_interval_for_data(data)
+                    self._schedule_save(data)
                     self.async_set_updated_data(data)
                 finally:
                     if client.is_connected:

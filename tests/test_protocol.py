@@ -76,6 +76,19 @@ class RoidmiProtocolTests(unittest.TestCase):
         self.assertEqual(data.total_clean_seconds, 472007)
         self.assertGreater(data.cleaned_area_m2_estimate, 6000)
 
+    def test_snapshot_roundtrip(self) -> None:
+        data = RoidmiData(supported_characteristics=("FFD1", "FFD2", "FFD3", "FFD6"))
+        self.assertTrue(data.apply_frame("FFD1", bytes.fromhex("42 0c c0 00 00 00 01 14")))
+        self.assertTrue(data.apply_frame("FFD2", bytes.fromhex("a2 54 51 00 09 f6 02 4c")))
+        restored = RoidmiData.from_dict(data.as_dict())
+        self.assertEqual(restored, data)
+        self.assertEqual(restored.supported_characteristics, ("FFD1", "FFD2", "FFD3", "FFD6"))
+        self.assertEqual(RoidmiData.from_dict({"unknown_field": 1}).voltage_raw, None)
+        with self.assertRaises(ValueError):
+            RoidmiData.from_dict({"voltage_raw": "not-an-int"})
+        with self.assertRaises(ValueError):
+            RoidmiData.from_dict(None)
+
     def test_low_speed_power_mapping(self) -> None:
         self.assertEqual(_protocol.LOW_SPEED_POWER_VALUES["60 W"], 2550)
         self.assertEqual(_protocol.LOW_SPEED_POWER_VALUES["80 W"], 3300)

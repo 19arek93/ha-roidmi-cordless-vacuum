@@ -46,6 +46,11 @@ class RoidmiRefreshNowButton(RoidmiEntity, ButtonEntity):
         """Keep the manual retry button available after failed polls."""
         return True
 
+    @property
+    def extra_state_attributes(self) -> None:
+        """Do not mark the retry button as stale."""
+        return None
+
     async def async_press(self) -> None:
         """Refresh the coordinator data immediately."""
         await self.coordinator.async_refresh()
@@ -62,6 +67,16 @@ class RoidmiResetFilterButton(RoidmiEntity, ButtonEntity):
         """Initialize the reset button."""
         super().__init__(coordinator)
         self._attr_unique_id = f"{coordinator.address}_reset_filter"
+
+    @property
+    def available(self) -> bool:
+        """Allow filter reset only while the vacuum is reachable."""
+        return super().available and self.coordinator.last_update_success
+
+    @property
+    def extra_state_attributes(self) -> None:
+        """Do not mark the control button as stale."""
+        return None
 
     async def async_press(self) -> None:
         """Send the filter reset command to the vacuum."""

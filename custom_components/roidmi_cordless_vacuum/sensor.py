@@ -217,7 +217,8 @@ class RoidmiSensor(RoidmiEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
-        """Return extra attributes."""
-        if self.entity_description.attributes_fn is None:
-            return None
-        return self.entity_description.attributes_fn(self.coordinator.data)
+        """Return extra attributes, including the stale flag."""
+        attrs = dict(super().extra_state_attributes or {})
+        if self.entity_description.attributes_fn is not None:
+            attrs.update(self.entity_description.attributes_fn(self.coordinator.data))
+        return attrs

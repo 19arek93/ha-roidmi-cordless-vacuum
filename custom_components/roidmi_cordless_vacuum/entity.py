@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -48,6 +50,16 @@ class RoidmiEntity(CoordinatorEntity[RoidmiCoordinator]):
         return " / ".join(parts) if parts else None
 
     @property
+    def stale(self) -> bool:
+        """Return True when the displayed values are the last known readings."""
+        return self.coordinator.data is not None and not self.coordinator.last_update_success
+
+    @property
     def available(self) -> bool:
-        """Return if the vacuum is reachable."""
-        return super().available and self.coordinator.data is not None
+        """Keep last known values available after a failed poll."""
+        return self.coordinator.data is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Expose whether the readings are stale."""
+        return {"stale": self.stale}

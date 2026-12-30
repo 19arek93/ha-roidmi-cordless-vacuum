@@ -42,7 +42,9 @@ node --check custom_components/roidmi_cordless_vacuum/frontend/ha-roidmi-cordles
 - version parsing from FFD4;
 - error frame parsing (`OK`);
 - battery curve endpoints;
-- low-speed power label -> raw value mapping.
+- low-speed power label -> raw value mapping;
+- snapshot serialization round-trip (`RoidmiData.as_dict()` /
+  `RoidmiData.from_dict()`) used for restoring last known values after restart.
 
 `tests/test_frontend.py` checks that the bundled card script and photo exist,
 that `CARD_VERSION` matches `manifest.json`, and that the frontend module and
@@ -136,14 +138,23 @@ vendor app.
    `FFD1`–`FFD6` results and that an unrelated Bluetooth device without valid
    Roidmi frames is rejected. Devices advertising `0xFFD0` are sorted first and
    marked `✅`.
-9. **Out of range**: move the vacuum away; entities become unavailable; confirm
-   the unavailable retry interval is used, that the **Refresh now** button
-   stays clickable, and that the error log contains a descriptive timeout/BLE
-   message. Bring it back and press **Refresh now** or wait for the next poll
-   to recover.
-10. **Log check**: confirm no `BleakClient.connect() called without
+9. **Out of range / stale data**: move the vacuum away or wait for its BLE
+   radio to sleep; confirm the reading entities keep their last values with
+   `stale: true`, `binary_sensor.*_connected` turns `off`, the history graph
+   stays continuous (flat line instead of a gap), the card shows the
+   **Offline · last known data** badge, reset/power are disabled, and polling
+   inputs plus **Refresh now** remain usable. Confirm the unavailable retry
+   interval is used and the log contains a descriptive timeout/BLE message.
+   Bring it back and press **Refresh now** or wait for the next poll: values
+   update, `stale` becomes `false` and the connection sensor turns `on`.
+10. **Restart with stored data**: keep one successful reading, stop Home
+    Assistant while the vacuum is asleep/out of range, then start HA; confirm
+    the stored readings appear marked stale/offline and refresh normally after
+    the vacuum responds. With no stored snapshot and an unreachable vacuum,
+    setup should retry instead of creating empty entities.
+11. **Log check**: confirm no `BleakClient.connect() called without
     bleak-retry-connector` warning appears in the Home Assistant log.
-11. **Bundled card**: after restarting Home Assistant, open a dashboard and use
+12. **Bundled card**: after restarting Home Assistant, open a dashboard and use
     **Add card → By card → Roidmi Vacuum**. Confirm the picker name and that
     its thumbnail shows the vacuum photo. Pick the Battery sensor and save the
     card. Confirm the photo, battery/voltage, state, filter and error are
@@ -156,11 +167,11 @@ vendor app.
     with the battery history graph and a link to the device information; confirm
     clicks on buttons, the power dropdown and polling controls do not open it.
     Check both Polish and English UI languages.
-12. **Card image**: upload a test photo to `config/www/`, set
+13. **Card image**: upload a test photo to `config/www/`, set
     `/local/<file>` in the card editor or `image:` in YAML, and confirm the
     card uses it; clear the field and confirm it returns to the bundled photo.
     An invalid path may hide the photo without breaking the rest of the card.
-13. **Integration icon**: after restarting Home Assistant (and hard-refreshing
+14. **Integration icon**: after restarting Home Assistant (and hard-refreshing
     the browser if needed), confirm the **Roidmi Cordless Vacuum** integration
     tile shows the vacuum image from `brand/icon.png` instead of "icon not
     available". HA caches brand images for a while; a restart is required after

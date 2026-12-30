@@ -10,7 +10,9 @@ docs/COMPATIBILITY.md.
 from __future__ import annotations
 
 import itertools
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, fields, replace
+from typing import Any
 
 STATE_NAMES = {
     0x51: "working",
@@ -187,6 +189,53 @@ class RoidmiData:
     def copy(self) -> RoidmiData:
         """Return a shallow copy of the current state."""
         return replace(self)
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-serializable snapshot of the decoded data."""
+        snapshot = {field.name: getattr(self, field.name) for field in fields(self)}
+        if self.supported_characteristics is not None:
+            snapshot["supported_characteristics"] = list(self.supported_characteristics)
+        return snapshot
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any] | None) -> RoidmiData:
+        """Restore a snapshot produced by ``as_dict``."""
+        if not isinstance(data, Mapping):
+            raise ValueError("Roidmi snapshot must be a mapping")
+        allowed = {field.name for field in fields(cls)}
+        values = {key: value for key, value in data.items() if key in allowed}
+        integer_fields = {
+            "voltage_raw",
+            "raw_battery_percent",
+            "screen_light_duration",
+            "work_state_code",
+            "speed_code",
+            "numeric_display_type",
+            "low_speed_power",
+            "total_use_counter",
+            "total_clean_seconds",
+            "hepa_used_seconds",
+            "dust_error_code",
+            "brush_error_code",
+            "dust_full_error_code",
+            "temp_error_code",
+        }
+        string_fields = {"mcu_version", "firmware_version", "ui_version"}
+        for key, value in values.items():
+            if value is None or key == "supported_characteristics":
+                continue
+            if key in integer_fields and (
+                isinstance(value, bool) or not isinstance(value, int)
+            ):
+                raise ValueError(f"{key} must be an integer")
+            if key in string_fields and not isinstance(value, str):
+                raise ValueError(f"{key} must be a string")
+        supported = values.get("supported_characteristics")
+        if supported is not None:
+            if not isinstance(supported, (list, tuple)):
+                raise ValueError("supported_characteristics must be a sequence")
+            values["supported_characteristics"] = tuple(str(item) for item in supported)
+        return cls(**values)
 
     @property
     def voltage_v(self) -> float | None:

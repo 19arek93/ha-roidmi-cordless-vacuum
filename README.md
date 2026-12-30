@@ -196,12 +196,34 @@ to choose the polling intervals (1–360 minutes each):
 Both places edit the same config entry options and apply changes immediately
 without reloading the integration.
 
+### Offline behavior and last known values
+
+When the vacuum goes to sleep, moves out of range or stops advertising BLE, the
+integration keeps showing the **last known readings** instead of switching every
+entity to `unavailable`. This avoids gaps in Home Assistant history graphs and
+keeps the dashboard usable. The values are clearly marked as stale: reading
+entities have the `stale: true` attribute, `binary_sensor.*_connected` is `off`,
+and the bundled card shows an **Offline · last known data** badge.
+
+The next successful poll replaces the values with fresh readings, sets `stale`
+back to `false` and turns the connection sensor `on`. Historical graphs show a
+flat line across the offline period, which is the last known value, not new
+measurements. Controls that need a live connection (filter reset, power change)
+are rejected with an error while offline; **Refresh now** and the polling
+interval settings remain usable.
+
+The last successful snapshot is saved locally in Home Assistant's storage and
+restored after a restart, still marked as stale until the vacuum answers again.
+No cloud service or external storage is involved.
+
 ## Entities
 
 - `sensor.*_battery` — battery % (estimated from voltage; attributes include the raw percentage and voltage)
 - `sensor.*_battery_voltage` — pack voltage (V)
 - `sensor.*_state` — state: `working`, `standby`, `charging`, `closed`
 - `binary_sensor.*_charging` — charging
+- `binary_sensor.*_connected` — connection: `on` when the last poll succeeded,
+  `off` while showing last known values
 - `sensor.*_filter_remaining` — remaining HEPA filter life (%)
 - `sensor.*_filter_used` — filter usage time (h)
 - `sensor.*_error` — active error or `OK`
@@ -222,6 +244,9 @@ without reloading the integration.
 same error state: the sensor gives a readable text summary (`OK`, error names)
 with raw code attributes, while the binary sensor has the Home Assistant
 `problem` device class for dashboards, automations and device triggers.
+Reading entities also include a `stale` attribute (`false` for fresh readings,
+`true` while showing last known values); automations that need live data can
+check `binary_sensor.*_connected` or that attribute.
 
 ## Home Assistant card
 
@@ -245,10 +270,13 @@ low-speed power selector, confirmed filter reset and **Refresh now**. The small
 filter reset icon sits in the Filter tile next to the **FILTR** label, and the
 **Refresh now** icon sits next to the vacuum name in the header. Clicking the
 card outside a control opens Home Assistant's standard more-info dialog with
-the battery history graph and a link to the device information. Polling
-intervals are available in the collapsible section at the bottom and can be
-hidden with `show_polling: false`. `show_image: false` hides the photo. The
-interface follows the Home Assistant language (English/Polish).
+the battery history graph and a link to the device information. When the vacuum
+is offline the card keeps the last known readings with an **Offline · last known data**
+badge, disables controls that need a live connection, and leaves
+**Refresh now** and polling settings usable. Polling intervals are available in
+the collapsible section at the bottom and can be hidden with
+`show_polling: false`. `show_image: false` hides the photo. The interface
+follows the Home Assistant language (English/Polish).
 
 ### Use your own vacuum photo
 
@@ -298,7 +326,9 @@ editor and adjust the entity IDs if needed.
   app only exposes 60/80/100 W for the default low-speed setting, and actual
   suction/startup behavior was not measured independently. Not every protocol
   value is necessarily accepted by every firmware.
-- If the vacuum is out of range, the entities become unavailable; this is
+- If the vacuum is out of range or its BLE radio sleeps, entities keep showing
+  the last known readings marked as stale (`stale: true`,
+  `binary_sensor.*_connected` off) until the vacuum responds again; this is
   normal for BLE.
 - If HA is far from the charger, add an ESPHome Bluetooth proxy nearby.
 - Models that do not advertise `0xFFD0` or return valid Roidmi frames need a
@@ -338,6 +368,9 @@ Release so HACS can detect updates.
   Compatibility section.
 - `1.0.3` — clicking the card opens the standard Home Assistant more-info
   dialog with history and device information.
+- `1.1.0` — keep last known readings marked as stale when the vacuum is
+  offline, add a connection entity, persist the snapshot across restarts and
+  show an offline badge on the card.
 
 ## Diagnostic tools
 
@@ -378,7 +411,10 @@ tools/                                       BLE investigation / maintenance scr
 
 ## Data and privacy
 
-The integration is fully local and does not store credentials. Do not commit
+The integration is fully local and does not store credentials. The last
+successful telemetry snapshot (readings and firmware strings, no address or
+credentials) is kept in Home Assistant's local `.storage` to show last known
+values after a restart. Do not commit
 real BLE MAC addresses, raw captures or vendor application code; `logs/`,
 `references/`, APK/XAPK files and the virtual environment are ignored by Git.
 When reporting a model or bug, follow the redaction steps in

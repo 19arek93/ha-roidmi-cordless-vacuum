@@ -42,7 +42,7 @@
           "interval_not_charging": "Używane, gdy odkurzacz jest w trybie czuwania lub innym stanie bez ładowania i pracy.",
           "interval_charging": "Używane, gdy odkurzacz zgłasza ładowanie.",
           "interval_working": "Używane, gdy odkurzacz zgłasza pracę (odkurzanie).",
-          "interval_unavailable": "Używane po nieudanych próbach połączenia, aż odkurzacz znów odpowie."
+          "interval_unavailable": "Używane po nieudanych próbach połączenia, aż odkurzacz znów odpowie. Encje pokazują wtedy ostatnie znane odczyty."
         }
       }
     }
@@ -108,6 +108,9 @@
       },
       "problem": {
         "name": "Problem"
+      },
+      "connected": {
+        "name": "Połączenie"
       }
     },
     "button": {

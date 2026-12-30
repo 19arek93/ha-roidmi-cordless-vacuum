@@ -118,6 +118,9 @@ Examples from the existing history:
 - **v1.0.3** — default Home Assistant card click behavior: opens the standard
   more-info dialog with history and device information while keeping controls
   interactive.
+- **v1.1.0** — last known readings stay visible as stale when the vacuum is
+  offline, with a connection sensor, local snapshot persistence across HA
+  restarts and an offline badge on the card.
 
 ## HACS distribution
 

@@ -1,5 +1,5 @@
 const DOMAIN = "roidmi_cordless_vacuum";
-const CARD_VERSION = "1.0.3";
+const CARD_VERSION = "1.1.0";
 const CARD_TYPE = "ha-roidmi-cordless-vacuum-card";
 const EDITOR_TYPE = "ha-roidmi-cordless-vacuum-card-editor";
 const IMAGE_URL = new URL("./vacuum.webp", import.meta.url).href;
@@ -23,6 +23,9 @@ const STRINGS = {
     state_closed: "Off",
     state_unavailable: "Unavailable",
     state_unknown: "Unknown",
+    offline_last_known: "Offline · last known data",
+    offline_title:
+      "The vacuum is not responding. Values shown are the last readings received.",
     battery: "Battery",
     filter: "Filter",
     error: "Error",
@@ -60,6 +63,9 @@ const STRINGS = {
     state_closed: "Wyłączony",
     state_unavailable: "Brak połączenia",
     state_unknown: "Nieznany",
+    offline_last_known: "Offline · ostatnie znane dane",
+    offline_title:
+      "Odkurzacz nie odpowiada. Wyświetlane wartości pochodzą z ostatniego udanego odczytu.",
     battery: "Bateria",
     filter: "Filtr",
     error: "Błąd",
@@ -89,6 +95,7 @@ const ENTITY_KEYS = {
   "sensor:error": "error",
   "binary_sensor:charging": "charging",
   "binary_sensor:problem": "problem",
+  "binary_sensor:connected": "connected",
   "select:low_speed_power": "power",
   "button:reset_filter": "reset",
   "button:refresh_now": "refresh",
@@ -120,6 +127,7 @@ const FALLBACK_SUFFIXES = [
   "_state",
   "_charging",
   "_problem",
+  "_connected",
 ];
 
 const FALLBACK_ENTITIES = {
@@ -130,6 +138,7 @@ const FALLBACK_ENTITIES = {
   error: ["sensor", "_error"],
   charging: ["binary_sensor", "_charging"],
   problem: ["binary_sensor", "_problem"],
+  connected: ["binary_sensor", "_connected"],
   power: ["select", "_low_speed_power"],
   reset: ["button", "_reset_filter"],
   refresh: ["button", "_refresh_now"],
@@ -231,6 +240,26 @@ const CARD_STYLES = `
     flex: 0 0 auto;
     border-radius: 50%;
     background: currentColor;
+  }
+
+  .stale-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding: 6px 9px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--warning-color, #ff9800) 15%, transparent);
+    color: var(--warning-color, #ff9800);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .stale-badge ha-icon {
+    --mdc-icon-size: 15px;
+    flex: 0 0 auto;
   }
 
   .main {
@@ -727,6 +756,7 @@ const CARD_STYLES = `
     }
 
     .header,
+    .stale-badge,
     .main .info,
     .polling,
     .message,
@@ -798,6 +828,10 @@ const CARD_TEMPLATE = `
       </div>
 
       <div id="device-content" hidden>
+        <div class="stale-badge" id="stale-badge" hidden>
+          <ha-icon icon="mdi:cloud-off-outline"></ha-icon>
+          <span id="stale-badge-text"></span>
+        </div>
         <div class="main" id="main">
           <div class="photo" id="photo-wrap">
             <img class="device-image" id="device-image" src="${IMAGE_URL}" alt="" draggable="false">
@@ -990,6 +1024,8 @@ class RoidmiCordlessVacuumCard extends HTMLElement {
       placeholderImage: byId("placeholder-image"),
       placeholderText: byId("placeholder-text"),
       deviceContent: byId("device-content"),
+      staleBadge: byId("stale-badge"),
+      staleBadgeText: byId("stale-badge-text"),
       main: byId("main"),
       photoWrap: byId("photo-wrap"),
       deviceImage: byId("device-image"),
@@ -1308,6 +1344,8 @@ class RoidmiCordlessVacuumCard extends HTMLElement {
       el.placeholderImage.src = imageUrl;
     }
     el.errorLabel.textContent = t.error;
+    el.staleBadgeText.textContent = t.offline_last_known;
+    el.staleBadge.title = t.offline_title;
     el.filterLabel.textContent = t.filter;
     el.batteryLabel.textContent = t.battery;
     el.powerLabel.textContent = t.power;
@@ -1364,17 +1402,25 @@ class RoidmiCordlessVacuumCard extends HTMLElement {
     const powerEntity = this._state("power");
     const resetEntity = this._state("reset");
     const refreshEntity = this._state("refresh");
+    const connectedEntity = this._state("connected");
 
-    let offline = false;
-    if (stateEntity) {
-      offline = stateEntity.state === "unavailable";
-    } else if (batteryEntity) {
-      offline = batteryEntity.state === "unavailable";
-    } else {
-      offline = isUnavailableState(batteryEntity);
+    const staleAttr =
+      stateEntity?.attributes?.stale === true || batteryEntity?.attributes?.stale === true;
+    let offline = staleAttr;
+    if (connectedEntity) {
+      offline = offline || connectedEntity.state === "off";
+    } else if (!staleAttr) {
+      if (stateEntity) {
+        offline = stateEntity.state === "unavailable";
+      } else if (batteryEntity) {
+        offline = batteryEntity.state === "unavailable";
+      } else {
+        offline = isUnavailableState(batteryEntity);
+      }
     }
 
     el.deviceContent.classList.toggle("offline", offline);
+    el.staleBadge.hidden = !offline;
 
     const showImage = config.show_image !== false && !this._imageFailed;
     el.photoWrap.hidden = !showImage;
@@ -1383,10 +1429,7 @@ class RoidmiCordlessVacuumCard extends HTMLElement {
     let statusClass = "";
     let statusKey = "state_unknown";
     let statusAvailable = true;
-    if (offline) {
-      statusClass = "status-unavailable";
-      statusKey = "state_unavailable";
-    } else if (chargingEntity?.state === "on") {
+    if (chargingEntity?.state === "on") {
       statusClass = "status-charging";
       statusKey = "state_charging";
     } else if (stateEntity) {
@@ -1449,17 +1492,15 @@ class RoidmiCordlessVacuumCard extends HTMLElement {
 
     let errorValue = null;
     let errorActive = false;
-    if (!offline) {
-      if (errorEntity && !["unknown", "unavailable"].includes(errorEntity.state)) {
-        errorValue = errorEntity.state;
-        errorActive = String(errorValue).toUpperCase() !== "OK";
-      } else if (problemEntity) {
-        if (problemEntity.state === "on") {
-          errorValue = t.error_detected;
-          errorActive = true;
-        } else if (problemEntity.state === "off") {
-          errorValue = "OK";
-        }
+    if (errorEntity && !["unknown", "unavailable"].includes(errorEntity.state)) {
+      errorValue = errorEntity.state;
+      errorActive = String(errorValue).toUpperCase() !== "OK";
+    } else if (problemEntity) {
+      if (problemEntity.state === "on") {
+        errorValue = t.error_detected;
+        errorActive = true;
+      } else if (problemEntity.state === "off") {
+        errorValue = "OK";
       }
     }
     el.errorStat.classList.toggle("error", errorActive);
@@ -1527,7 +1568,7 @@ class RoidmiCordlessVacuumCard extends HTMLElement {
       field.hidden = !entity;
       if (entity) {
         hasIntervalEntities = true;
-        input.disabled = offline || isBusy;
+        input.disabled = isBusy;
         if (forceSync || this.shadowRoot.activeElement !== input) {
           this._syncIntervalInput(key, input, true);
         }

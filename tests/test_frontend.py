@@ -60,6 +60,9 @@ class FrontendCardTests(unittest.TestCase):
         self.assertIn("config.image", card_source)
         self.assertIn('"hass-more-info"', card_source)
         self.assertIn("_handleCardClick", card_source)
+        self.assertIn('"binary_sensor:connected": "connected"', card_source)
+        self.assertIn("offline_last_known", card_source)
+        self.assertIn("staleBadge", card_source)
 
 
 if __name__ == "__main__":

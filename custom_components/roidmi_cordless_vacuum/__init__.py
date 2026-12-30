@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
@@ -9,11 +10,14 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .const import CONF_ADDRESS, DOMAIN
 from .coordinator import RoidmiCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 FRONTEND_URL_PATH = "/roidmi_cordless_vacuum/frontend"
@@ -61,7 +65,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Roidmi / Xiaomi cordless vacuum from a config entry."""
     address = entry.data[CONF_ADDRESS]
     coordinator = RoidmiCoordinator(hass, entry, address)
-    await coordinator.async_config_entry_first_refresh()
+    await coordinator.async_load_stored_data()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except ConfigEntryNotReady:
+        if coordinator.data is None:
+            raise
+        _LOGGER.info(
+            "Vacuum %s is not reachable; using stored readings until it responds",
+            coordinator.address,
+        )
     entry.runtime_data = coordinator
     entry.async_on_unload(entry.add_update_listener(_async_update_options))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

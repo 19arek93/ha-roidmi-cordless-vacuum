@@ -7,6 +7,29 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-30
+
+### Added
+
+- Last known readings now stay available when the vacuum stops responding
+  (BLE sleep, out of range or failed poll) instead of becoming `unavailable`.
+  Reading entities expose a `stale` attribute, the bundled card shows an
+  **Offline · last known data** badge, and history graphs no longer have gaps
+  across offline periods.
+- New `binary_sensor.*_connected` (`connectivity`) shows whether the vacuum
+  currently answers polls, so dashboards and automations can tell fresh
+  readings from last known values.
+- The last successful telemetry snapshot is saved in Home Assistant's local
+  storage and restored after a restart as stale data until the next successful
+  poll.
+
+### Changed
+
+- Polling interval entities remain editable while the vacuum is offline, and
+  **Refresh now** stays usable for an immediate retry. Controls that require a
+  live connection (filter reset and power selection) are disabled in the card
+  and rejected by the integration while offline.
+
 ## [1.0.3] - 2026-12-15
 
 ### Fixed
@@ -229,7 +252,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Lovelace dashboard example and Polish/English UI translations.
 - HACS metadata, MIT license and protocol unit tests.
 
-[Unreleased]: https://github.com/19arek93/ha-roidmi-cordless-vacuum/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/19arek93/ha-roidmi-cordless-vacuum/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/19arek93/ha-roidmi-cordless-vacuum/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/19arek93/ha-roidmi-cordless-vacuum/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/19arek93/ha-roidmi-cordless-vacuum/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/19arek93/ha-roidmi-cordless-vacuum/compare/v1.0.0...v1.0.1

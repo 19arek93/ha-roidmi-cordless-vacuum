@@ -42,7 +42,7 @@
           "interval_not_charging": "Used while the vacuum is in standby or another non-charging, non-working state.",
           "interval_charging": "Used while the vacuum reports charging.",
           "interval_working": "Used while the vacuum reports working/cleaning.",
-          "interval_unavailable": "Used after failed connection attempts until the vacuum responds again."
+          "interval_unavailable": "Used after failed connection attempts until the vacuum responds again. Entities keep showing the last known readings while offline."
         }
       }
     }
@@ -108,6 +108,9 @@
       },
       "problem": {
         "name": "Problem"
+      },
+      "connected": {
+        "name": "Connection"
       }
     },
     "button": {

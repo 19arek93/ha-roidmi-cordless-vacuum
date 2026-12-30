@@ -63,6 +63,16 @@ class RoidmiIntervalNumber(RoidmiEntity, NumberEntity):
         self._attr_unique_id = f"{coordinator.address}_{option_key}"
 
     @property
+    def available(self) -> bool:
+        """Keep local polling settings usable while the vacuum is offline."""
+        return True
+
+    @property
+    def extra_state_attributes(self) -> None:
+        """Do not mark local polling settings as stale."""
+        return None
+
+    @property
     def native_value(self) -> float:
         """Return the current interval in minutes."""
         return self.coordinator.interval_minutes(self._option_key)

@@ -208,6 +208,19 @@ parsing, update both copies and add a test.
   underlying error or exception type.
 - Invalid frames (for example the short FFD2 command echo) do not overwrite the
   last valid state.
+- After at least one successful read, entities remain available when a poll
+  fails (`coordinator.last_update_success` is false) and keep showing the last
+  data with `stale: true`. `binary_sensor.*_connected` (`connectivity`)
+  reflects the poll success; the filter-reset button is unavailable while
+  offline, the power select stays readable but rejects writes, **Refresh now**
+  and the interval number entities remain available. Only the first setup
+  without any stored data waits for a successful poll (`ConfigEntryNotReady`).
+- The coordinator persists each successful snapshot (`RoidmiData.as_dict()`)
+  to `Store(hass, 1, f"{DOMAIN}.{entry_id}")` in Home Assistant's `.storage`.
+  On startup the snapshot is loaded before the first refresh; if the vacuum is
+  unreachable, setup continues with the stored values marked stale and retries
+  in the background. `RoidmiData.from_dict()` restores it and ignores unknown
+  fields.
 - `async_reset_filter` writes `A2 52` and polls FFD3 until `hepa_used_seconds`
   is 0 (resending once after 1.5 s if needed), then refreshes FFD6.
 - `async_set_low_speed_power` writes `A2 51 HH LL` and polls FFD2 for up to
@@ -254,6 +267,11 @@ parsing, update both copies and add a test.
   the refresh icon sits next to the device name in the header. Actions show a
   busy state and inline error message, and **Refresh now** remains usable while
   the vacuum is unavailable.
+- Offline detection uses `binary_sensor.*_connected` (`off`) and the `stale`
+  attribute of the reading entities, falling back to the old `unavailable`
+  state for older integrations. Offline values stay visible with the
+  **Offline · last known data** badge; reset and power controls are disabled,
+  while polling inputs stay editable and **Refresh now** stays clickable.
 - Clicking the card outside an interactive control dispatches the standard
   `hass-more-info` event with the primary vacuum entity (battery first, then
   state/filter/error or the configured entity), so Home Assistant opens its
